@@ -328,7 +328,8 @@ $("go").onclick = async () => {
     $("share").onclick = () => navigator.share({ files: [file] }).catch(() => {});
     $("resultInfo").textContent = `${(out.blob.size / 1048576).toFixed(1)} МБ · готово за ${((performance.now() - t0) / 1000).toFixed(1)} с`
       + (out.audioDropped ? " · браузер не смог закодировать звук, видео без музыки" : "")
-      + (music && musicCredit ? `\nПодпись для публикации: ${musicCredit}` : "");
+      + (music && musicCredit ? `\nПодпись для публикации: ${musicCredit}` : "")
+      + (out.codecs ? `\nТехнически: ${out.codecs}` : "");
     $("progress").hidden = true; $("result").hidden = false;
     $("video").play().catch(() => {});
   } catch (e) {

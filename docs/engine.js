@@ -275,6 +275,7 @@ const Reel = (() => {
     if (typeof AudioEncoder === "undefined") return null;
     for (const [codec, mux] of [["mp4a.40.2", "aac"], ["opus", "opus"]]) {
       const cfg = { codec, sampleRate, numberOfChannels: 2, bitrate: 160000 };
+      if (mux === "aac") cfg.aac = { format: "aac" }; // raw frames, not ADTS
       try { if ((await AudioEncoder.isConfigSupported(cfg)).supported) return { cfg, mux }; } catch {}
     }
     return null;
@@ -311,8 +312,33 @@ const Reel = (() => {
     await venc.flush();
     venc.close();
 
+    let audioChunks = 0;
     if (acfg) {
-      const aenc = new AudioEncoder({ output: (c, m) => muxer.addAudioChunk(c, m), error: (e) => (failure = e) });
+      const isAac = acfg.mux === "aac";
+      let sentConfig = false;
+      const aenc = new AudioEncoder({
+        output: (chunk, meta) => {
+          // Some browsers (Firefox) emit ADTS-framed AAC and/or omit the decoder config.
+          // MP4 needs raw AAC frames plus an AudioSpecificConfig, so normalise both.
+          if (isAac) {
+            const data = new Uint8Array(chunk.byteLength);
+            chunk.copyTo(data);
+            if (data.length > 7 && data[0] === 0xff && (data[1] & 0xf0) === 0xf0) {
+              const hdr = data[1] & 1 ? 7 : 9;
+              chunk = new EncodedAudioChunk({ type: "key", timestamp: chunk.timestamp, duration: chunk.duration ?? undefined, data: data.subarray(hdr) });
+            }
+            if (!sentConfig) {
+              const dc = meta?.decoderConfig || {};
+              const desc = dc.description && dc.description.byteLength ? dc.description : audioSpecificConfig(audio.sampleRate, 2);
+              meta = { decoderConfig: { codec: "mp4a.40.2", sampleRate: audio.sampleRate, numberOfChannels: 2, ...dc, description: desc } };
+            }
+          }
+          sentConfig = true;
+          audioChunks++;
+          muxer.addAudioChunk(chunk, meta);
+        },
+        error: (e) => (failure = e),
+      });
       aenc.configure(acfg.cfg);
       const sr = audio.sampleRate, L = audio.getChannelData(0), R = audio.getChannelData(1);
       const step = 4096;
@@ -330,7 +356,20 @@ const Reel = (() => {
       if (failure) throw failure;
     }
     muxer.finalize();
-    return { blob: new Blob([muxer.target.buffer], { type: "video/mp4" }), ext: "mp4", audioDropped: !!audio && !acfg };
+    return {
+      blob: new Blob([muxer.target.buffer], { type: "video/mp4" }),
+      ext: "mp4",
+      audioDropped: !!audio && audioChunks === 0,
+      codecs: `видео ${vcfg.codec}` + (audio ? `, звук ${acfg ? acfg.mux.toUpperCase() : "нет"} (${audioChunks} фр.)` : ""),
+    };
+  }
+
+  // AAC-LC AudioSpecificConfig (ISO 14496-3): objectType 2, sampling index, channels.
+  function audioSpecificConfig(sampleRate, channels) {
+    const rates = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350];
+    const idx = Math.max(0, rates.indexOf(sampleRate));
+    const v = (2 << 11) | (idx << 7) | (channels << 3);
+    return new Uint8Array([v >> 8, v & 0xff]);
   }
 
   // Fallback for browsers without WebCodecs: record the canvas in real time.
@@ -340,13 +379,15 @@ const Reel = (() => {
     canvas.width = W; canvas.height = H;
     const ctx = canvas.getContext("2d", { alpha: false });
     const stream = canvas.captureStream(fps);
-    let actx = null;
+    let actx = null, audioState = "";
     if (audio) {
       actx = new AudioContext({ sampleRate: audio.sampleRate });
       const dest = actx.createMediaStreamDestination();
       const src = actx.createBufferSource();
       src.buffer = audio; src.connect(dest);
       dest.stream.getAudioTracks().forEach((t) => stream.addTrack(t));
+      await actx.resume().catch(() => {}); // autoplay policy may start it suspended
+      audioState = actx.state;
       src.start();
     }
     const types = ["video/mp4;codecs=avc1", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm"];
@@ -372,7 +413,8 @@ const Reel = (() => {
     await done;
     actx?.close();
     const ext = mimeType.startsWith("video/mp4") ? "mp4" : "webm";
-    return { blob: new Blob(parts, { type: mimeType.split(";")[0] }), ext, audioDropped: false };
+    const codecs = `запись в реальном времени, ${mimeType}` + (audio ? `, звук: ${audioState === "running" ? "да" : "заблокирован (" + audioState + ")"}` : "");
+    return { blob: new Blob(parts, { type: mimeType.split(";")[0] }), ext, audioDropped: !!audio && audioState !== "running", codecs };
   }
 
   async function render(opts, onProgress = () => {}) {
