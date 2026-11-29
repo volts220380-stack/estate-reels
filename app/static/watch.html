@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Видео объекта — {{BRAND}}</title>
+<style>
+  :root { --bg: #f6f4f1; --ink: #1c1917; --muted: #78716c; --accent: #c2410c; --line: #e7e5e4; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #141210; --ink: #f5f5f4; --muted: #a8a29e; --accent: #f97316; --line: #2f2b27; } }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 Inter, system-ui, sans-serif;
+    min-height: 100vh; display: grid; place-items: center; padding: 16px; box-sizing: border-box; }
+  .wrap { width: min(420px, 100%); text-align: center; }
+  video { width: 100%; aspect-ratio: 9/16; background: #000; border-radius: 16px; display: block; }
+  a.btn { display: block; margin-top: 12px; padding: 12px; border-radius: 11px; background: var(--accent); color: #fff; text-decoration: none; font-weight: 650; }
+  .muted { color: var(--muted); font-size: 13px; margin-top: 10px; }
+  .bar { height: 8px; background: var(--line); border-radius: 99px; overflow: hidden; margin: 14px 0 6px; }
+  .bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .4s; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div id="wait"><div>Видео готовится…</div><div class="bar"><i id="fill"></i></div><div class="muted" id="st"></div></div>
+  <div id="done" hidden>
+    <video id="v" controls playsinline loop></video>
+    <a class="btn" id="dl" href="#">Скачать MP4</a>
+    <div class="muted">Сделано в {{BRAND}} · <a href="/" style="color:inherit">создать своё</a></div>
+  </div>
+</div>
+<script>
+const jid = location.pathname.split("/").pop();
+async function tick() {
+  const r = await fetch(`/api/jobs/${jid}`); const j = await r.json();
+  if (j.status === "done") {
+    document.getElementById("wait").hidden = true; document.getElementById("done").hidden = false;
+    document.getElementById("v").src = j.video_url; document.getElementById("dl").href = j.video_url + "?download=1";
+    return;
+  }
+  if (j.status === "error" || !r.ok) { document.getElementById("st").textContent = j.error || j.detail || "Ошибка"; return; }
+  document.getElementById("fill").style.width = Math.round(j.progress * 100) + "%";
+  document.getElementById("st").textContent = j.status === "queued" ? "В очереди" : Math.round(j.progress * 100) + "%";
+  setTimeout(tick, 1500);
+}
+tick();
+</script>
+</body>
+</html>

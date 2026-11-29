@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{BRAND}} — видео из фото недвижимости</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23c2410c'/><path d='M8 16l8-7 8 7v8h-5v-5h-6v5H8z' fill='white'/></svg>">
+<style>
+  :root {
+    --bg: #f6f4f1; --card: #ffffff; --ink: #1c1917; --muted: #78716c; --line: #e7e5e4;
+    --accent: #c2410c; --accent-ink: #fff; --soft: #fff7ed; --ok: #15803d; --err: #b91c1c;
+    --radius: 14px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #141210; --card: #1f1c19; --ink: #f5f5f4; --muted: #a8a29e; --line: #2f2b27;
+      --accent: #f97316; --accent-ink: #1c1917; --soft: #2a1e14; --ok: #4ade80; --err: #f87171; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.5 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { max-width: 1120px; margin: 0 auto; padding: 22px 16px 8px; display: flex; align-items: center; gap: 12px; }
+  .logo { width: 34px; height: 34px; border-radius: 9px; background: var(--accent); display: grid; place-items: center; }
+  header h1 { font-size: 19px; margin: 0; letter-spacing: -.01em; }
+  header p { margin: 0; color: var(--muted); font-size: 13px; }
+  main { max-width: 1120px; margin: 0 auto; padding: 8px 16px 60px; display: grid; grid-template-columns: 1fr 340px; gap: 20px; }
+  @media (max-width: 880px) { main { grid-template-columns: 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; }
+  h2 { font-size: 15px; margin: 0 0 12px; display: flex; align-items: center; gap: 8px; }
+  h2 .n { width: 22px; height: 22px; border-radius: 50%; background: var(--soft); color: var(--accent); font-size: 12px; display: grid; place-items: center; }
+  .drop { border: 2px dashed var(--line); border-radius: 12px; padding: 26px 16px; text-align: center; color: var(--muted); cursor: pointer; transition: .15s; }
+  .drop.over, .drop:hover { border-color: var(--accent); background: var(--soft); color: var(--ink); }
+  .drop b { color: var(--accent); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin-top: 14px; }
+  .tile { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; position: relative; cursor: grab; }
+  .tile.dragging { opacity: .4; }
+  .tile.target { outline: 2px solid var(--accent); }
+  .tile img { width: 100%; aspect-ratio: 4/3; object-fit: cover; display: block; pointer-events: none; }
+  .tile .num { position: absolute; top: 6px; left: 6px; background: rgba(0,0,0,.65); color: #fff; font-size: 12px; font-weight: 600; border-radius: 6px; padding: 1px 7px; }
+  .tile .del { position: absolute; top: 6px; right: 6px; width: 24px; height: 24px; border: 0; border-radius: 6px; background: rgba(0,0,0,.65); color: #fff; cursor: pointer; font-size: 15px; line-height: 1; }
+  .tile .meta { padding: 8px; display: grid; gap: 6px; }
+  .tile select, .tile input { width: 100%; font: inherit; font-size: 12.5px; padding: 5px 7px; border: 1px solid var(--line); border-radius: 7px; background: var(--card); color: var(--ink); }
+  label { display: block; font-size: 12.5px; color: var(--muted); margin: 10px 0 4px; }
+  input[type=text], textarea, select.full { width: 100%; font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); color: var(--ink); }
+  textarea { resize: vertical; min-height: 58px; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  input[type=range] { flex: 1; accent-color: var(--accent); }
+  .pill { font-variant-numeric: tabular-nums; min-width: 44px; text-align: right; font-weight: 600; }
+  button.primary { width: 100%; margin-top: 16px; padding: 13px; border: 0; border-radius: 11px; background: var(--accent); color: var(--accent-ink); font: inherit; font-weight: 650; font-size: 16px; cursor: pointer; }
+  button.primary:disabled { opacity: .45; cursor: not-allowed; }
+  button.ghost { border: 1px solid var(--line); background: transparent; color: var(--ink); border-radius: 8px; padding: 5px 10px; font: inherit; font-size: 13px; cursor: pointer; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .bar { height: 8px; background: var(--line); border-radius: 99px; overflow: hidden; margin-top: 12px; }
+  .bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .4s; }
+  .result video { width: 100%; max-height: 70vh; border-radius: 12px; background: #000; margin-top: 12px; display: block; }
+  .actions { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+  .actions a, .actions button { flex: 1; text-align: center; text-decoration: none; padding: 9px; border-radius: 9px; border: 1px solid var(--line); color: var(--ink); font: inherit; font-size: 14px; background: transparent; cursor: pointer; }
+  .actions a.main { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  .err { color: var(--err); font-size: 13px; margin-top: 8px; white-space: pre-line; }
+  .claude { background: var(--soft); border-radius: 12px; padding: 14px; margin-top: 14px; font-size: 13.5px; }
+  .claude code { background: var(--card); padding: 2px 6px; border-radius: 6px; font-size: 12.5px; word-break: break-all; }
+  .side { display: grid; gap: 20px; align-content: start; }
+  .empty { color: var(--muted); font-size: 13px; text-align: center; padding: 10px 0 0; }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo"><svg width="20" height="20" viewBox="0 0 32 32"><path d="M6 17l10-9 10 9v9h-6v-6h-8v6H6z" fill="white"/></svg></div>
+  <div><h1>{{BRAND}}</h1><p>Кинематографичное вертикальное видео 9:16 из фото объекта</p></div>
+</header>
+
+<main>
+  <section class="card">
+    <h2><span class="n">1</span>Фото объекта</h2>
+    <div class="drop" id="drop">
+      <div><b>Выберите фото</b> или перетащите их сюда</div>
+      <div class="muted">JPG, PNG, HEIC · до 20 штук · порядок меняется перетаскиванием</div>
+      <input type="file" id="file" accept="image/*,.heic,.heif" multiple hidden>
+    </div>
+    <div id="uploadMsg" class="muted" style="margin-top:8px"></div>
+    <div class="grid" id="grid"></div>
+    <div class="empty" id="empty">Пока нет фото. Совет: начните с самого эффектного кадра, закончите лучшим видом фасада.</div>
+    <div class="claude" id="claudeNote" hidden>
+      Фото загружены. Если вы пришли сюда по ссылке от Claude, вернитесь в чат и напишите <b>«готово»</b>.
+    </div>
+  </section>
+
+  <aside class="side">
+    <section class="card">
+      <h2><span class="n">2</span>Текст и музыка</h2>
+      <label for="title">Заголовок в начале</label>
+      <input type="text" id="title" placeholder="ул. Лесная, 12">
+      <label for="subtitle">Подзаголовок</label>
+      <input type="text" id="subtitle" placeholder="4 спальни · 210 м² · 45 000 000 ₽">
+      <label for="outroTitle">Финальная карточка</label>
+      <input type="text" id="outroTitle" placeholder="Анна Смирнова">
+      <textarea id="outroSub" placeholder="+7 900 123-45-67&#10;Агентство «Дом»" style="margin-top:6px"></textarea>
+      <label>Музыка</label>
+      <div class="row">
+        <span id="musicName" class="muted" style="flex:1">не выбрана</span>
+        <button class="ghost" id="musicBtn">Загрузить</button>
+        <button class="ghost" id="musicDel" hidden>✕</button>
+        <input type="file" id="musicFile" accept="audio/*,.mp3,.m4a,.wav,.ogg" hidden>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2><span class="n">3</span>Видео</h2>
+      <label>Длительность</label>
+      <div class="row"><input type="range" id="duration" min="6" max="60" step="1" value="14"><span class="pill" id="durationV">14 с</span></div>
+      <label>Скорость переходов</label>
+      <div class="row"><input type="range" id="transition" min="0" max="1.2" step="0.1" value="0.6"><span class="pill" id="transitionV">0.6 с</span></div>
+      <label for="quality">Качество</label>
+      <select id="quality" class="full">
+        <option value="fullhd">Full HD 1080×1920</option>
+        <option value="hd">HD 720×1280 (быстрее)</option>
+      </select>
+      <button class="primary" id="go" disabled>Создать видео</button>
+      <div class="err" id="err"></div>
+      <div id="progress" hidden>
+        <div class="bar"><i id="barFill"></i></div>
+        <div class="muted" id="status" style="margin-top:6px"></div>
+      </div>
+      <div class="result" id="result" hidden>
+        <video id="video" controls playsinline loop></video>
+        <div class="actions">
+          <a class="main" id="dl" href="#">Скачать MP4</a>
+          <button id="share">Скопировать ссылку</button>
+        </div>
+      </div>
+    </section>
+  </aside>
+</main>
+
+<script>
+const MOTIONS = [
+  ["auto", "Авто"], ["push_in", "Наезд"], ["pull_out", "Отъезд"],
+  ["pan_left", "Влево"], ["pan_right", "Вправо"], ["tilt_up", "Вверх"], ["tilt_down", "Вниз"],
+  ["push_in_left", "Наезд влево"], ["push_in_right", "Наезд вправо"], ["static", "Статично"],
+];
+const $ = (id) => document.getElementById(id);
+let sid = new URLSearchParams(location.search).get("session");
+const fromClaude = !!sid;
+let photos = [];
+const shotCfg = {}; // name -> {motion, caption}
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, opts);
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(body.detail || `Ошибка ${r.status}`);
+  return body;
+}
+
+async function ensureSession() {
+  if (sid) {
+    try { return apply(await api(`/api/sessions/${sid}`)); } catch { sid = null; }
+  }
+  const s = await api("/api/sessions", { method: "POST" });
+  sid = s.session_id;
+  history.replaceState(null, "", `?session=${sid}`);
+  apply(s);
+}
+
+function apply(info) {
+  photos = info.photos;
+  $("musicName").textContent = info.music || "не выбрана";
+  $("musicDel").hidden = !info.music;
+  render();
+}
+
+function render() {
+  const g = $("grid");
+  g.innerHTML = "";
+  photos.forEach((p, i) => {
+    const cfg = shotCfg[p.name] ||= { motion: "auto", caption: "" };
+    const t = document.createElement("div");
+    t.className = "tile"; t.draggable = true; t.dataset.name = p.name;
+    t.innerHTML = `<img src="${p.thumb}" alt=""><span class="num">${i + 1}</span>
+      <button class="del" title="Удалить">×</button>
+      <div class="meta"><select>${MOTIONS.map(([v, l]) => `<option value="${v}">${l}</option>`).join("")}</select>
+      <input type="text" maxlength="60" placeholder="Подпись (Кухня…)"></div>`;
+    const sel = t.querySelector("select"), inp = t.querySelector("input");
+    sel.value = cfg.motion; inp.value = cfg.caption;
+    sel.onchange = () => cfg.motion = sel.value;
+    inp.oninput = () => cfg.caption = inp.value;
+    t.querySelector(".del").onclick = async () => apply(await api(`/api/sessions/${sid}/photos/${p.name}`, { method: "DELETE" }));
+    t.addEventListener("dragstart", () => t.classList.add("dragging"));
+    t.addEventListener("dragend", () => t.classList.remove("dragging"));
+    t.addEventListener("dragover", (e) => { e.preventDefault(); t.classList.add("target"); });
+    t.addEventListener("dragleave", () => t.classList.remove("target"));
+    t.addEventListener("drop", async (e) => {
+      e.preventDefault(); t.classList.remove("target");
+      const from = g.querySelector(".dragging")?.dataset.name;
+      if (!from || from === p.name) return;
+      const order = photos.map((x) => x.name).filter((n) => n !== from);
+      order.splice(order.indexOf(p.name) + (photos.findIndex((x) => x.name === from) < i ? 1 : 0), 0, from);
+      apply(await api(`/api/sessions/${sid}/order`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ order }) }));
+    });
+    g.appendChild(t);
+  });
+  $("empty").hidden = photos.length > 0;
+  $("go").disabled = photos.length === 0;
+  $("claudeNote").hidden = !(photos.length && fromClaude);
+}
+
+async function upload(files) {
+  files = [...files].filter((f) => f.type.startsWith("image/") || /\.(heic|heif)$/i.test(f.name));
+  if (!files.length) return;
+  $("uploadMsg").textContent = `Загружаю ${files.length} фото…`;
+  try {
+    for (let i = 0; i < files.length; i += 4) {
+      const fd = new FormData();
+      files.slice(i, i + 4).forEach((f) => fd.append("files", f));
+      const info = await api(`/api/sessions/${sid}/photos`, { method: "POST", body: fd });
+      apply(info);
+      if (info.errors.length) $("uploadMsg").textContent = info.errors.join("; ");
+    }
+    if (!$("uploadMsg").textContent.includes(":")) $("uploadMsg").textContent = "";
+  } catch (e) { $("uploadMsg").textContent = e.message; }
+}
+
+const drop = $("drop");
+drop.onclick = () => $("file").click();
+$("file").onchange = (e) => { upload(e.target.files); e.target.value = ""; };
+["dragover", "dragenter"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add("over"); }));
+["dragleave", "drop"].forEach((ev) => drop.addEventListener(ev, () => drop.classList.remove("over")));
+drop.addEventListener("drop", (e) => { e.preventDefault(); upload(e.dataTransfer.files); });
+
+$("musicBtn").onclick = () => $("musicFile").click();
+$("musicFile").onchange = async (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  const fd = new FormData(); fd.append("file", f);
+  $("musicName").textContent = "загружаю…";
+  try { apply(await api(`/api/sessions/${sid}/music`, { method: "POST", body: fd })); }
+  catch (err) { $("musicName").textContent = err.message; }
+  e.target.value = "";
+};
+$("musicDel").onclick = async () => apply(await api(`/api/sessions/${sid}/music`, { method: "DELETE" }));
+
+for (const [id, unit] of [["duration", " с"], ["transition", " с"]]) {
+  const upd = () => $(id + "V").textContent = $(id).value + unit;
+  $(id).oninput = upd; upd();
+}
+
+$("go").onclick = async () => {
+  $("err").textContent = ""; $("result").hidden = true;
+  $("go").disabled = true; $("progress").hidden = false;
+  $("barFill").style.width = "0"; $("status").textContent = "Отправляю…";
+  try {
+    let job = await api(`/api/sessions/${sid}/render`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        shots: photos.map((p) => ({ photo: p.name, ...shotCfg[p.name] })),
+        duration: +$("duration").value, transition: +$("transition").value, quality: $("quality").value,
+        title: $("title").value, subtitle: $("subtitle").value,
+        outro_title: $("outroTitle").value, outro_subtitle: $("outroSub").value,
+      }),
+    });
+    while (job.status === "queued" || job.status === "rendering") {
+      $("barFill").style.width = `${Math.round(job.progress * 100)}%`;
+      $("status").textContent = job.status === "queued" ? `В очереди (${job.queue_position})…` : `Рендер ${Math.round(job.progress * 100)}%`;
+      await new Promise((r) => setTimeout(r, 1200));
+      job = await api(`/api/jobs/${job.job_id}`);
+    }
+    if (job.status !== "done") throw new Error(job.error || "Не удалось создать видео");
+    $("barFill").style.width = "100%"; $("progress").hidden = true;
+    $("video").src = job.video_url; $("dl").href = job.video_url + "?download=1";
+    $("share").onclick = async () => { await navigator.clipboard.writeText(job.page_url); $("share").textContent = "Ссылка скопирована"; };
+    $("share").textContent = "Скопировать ссылку";
+    $("result").hidden = false; $("video").play().catch(() => {});
+  } catch (e) {
+    $("progress").hidden = true; $("err").textContent = e.message;
+  } finally { $("go").disabled = photos.length === 0; }
+};
+
+ensureSession().catch((e) => $("uploadMsg").textContent = e.message);
+</script>
+</body>
+</html>

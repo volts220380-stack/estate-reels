@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: estate-reels
+    runtime: docker
+    plan: starter        # free plan has 0.1 CPU: rendering would take several minutes
+    healthCheckPath: /health
+    envVars:
+      - key: BRAND_NAME
+        value: EstateReels
+      - key: RENDER_WORKERS
+        value: "1"
