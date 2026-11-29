@@ -63,6 +63,22 @@
   .err { color: var(--err); font-size: 13px; margin-top: 8px; white-space: pre-line; }
   .side { display: grid; gap: 20px; align-content: start; min-width: 0; }
   .empty { color: var(--muted); font-size: 13px; text-align: center; padding: 10px 0 0; }
+  #musicLib { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 10px; }
+  .ml-moods { display: flex; flex-wrap: wrap; gap: 6px; }
+  .ml-chip { border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 99px; padding: 4px 10px; font: inherit; font-size: 12.5px; cursor: pointer; }
+  .ml-chip.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .ml-search { display: flex; gap: 6px; margin-top: 8px; }
+  .ml-search input { flex: 1; min-width: 0; font: inherit; font-size: 13px; padding: 6px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); }
+  .ml-status { margin-top: 6px; }
+  .ml-list { max-height: 300px; overflow-y: auto; margin-top: 6px; }
+  .ml-row { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--line); }
+  .ml-play { width: 30px; height: 30px; flex: none; border-radius: 50%; border: 0; background: var(--soft); color: var(--accent); cursor: pointer; font-size: 12px; }
+  .ml-info { flex: 1; min-width: 0; font-size: 13px; }
+  .ml-info .muted { font-size: 11.5px; }
+  .ml-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+  .ml-more { width: 100%; margin-top: 8px; }
+  .ml-note { font-size: 11.5px; margin-top: 8px; }
+  .ml-note a, #musicCredit a { color: inherit; }
   footer { max-width: 1120px; margin: 0 auto; padding: 0 16px 40px; color: var(--muted); font-size: 12.5px; }
 </style>
 </head>
@@ -98,10 +114,15 @@
       <label>Музыка</label>
       <div class="row">
         <span id="musicName" class="muted" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">не выбрана</span>
-        <button class="ghost" id="musicBtn">Выбрать</button>
-        <button class="ghost" id="musicDel" hidden>✕</button>
+        <button class="ghost" id="musicDel" hidden title="Убрать музыку">✕</button>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button class="ghost" id="libBtn" style="flex:1">🎵 Бесплатная библиотека</button>
+        <button class="ghost" id="musicBtn">Свой файл</button>
         <input type="file" id="musicFile" accept="audio/*" hidden>
       </div>
+      <div id="musicLib" hidden></div>
+      <div id="musicCredit" class="muted" hidden style="margin-top:6px;font-size:12px"></div>
       <div class="row" id="volRow" hidden><span class="muted">Громкость</span><input type="range" id="volume" min="0.1" max="1.2" step="0.1" value="0.8"></div>
     </section>
 
@@ -130,7 +151,7 @@
           <a class="main" id="dl" href="#">Скачать</a>
           <button id="share" hidden>Поделиться</button>
         </div>
-        <div class="muted" id="resultInfo" style="margin-top:6px"></div>
+        <div class="muted" id="resultInfo" style="margin-top:6px;white-space:pre-line"></div>
       </div>
     </section>
   </aside>
@@ -139,6 +160,7 @@
 
 <script src="vendor/mp4-muxer.js"></script>
 <script src="engine.js"></script>
+<script src="music.js"></script>
 <script>
 "use strict";
 const MOTIONS = [
@@ -236,13 +258,31 @@ drop.addEventListener("drop", (e) => {
   addFiles([...e.dataTransfer.files].filter((f) => f.type.startsWith("image/") || /\.(heic|heif)$/i.test(f.name)));
 });
 
+let musicCredit = "";
+function setMusic(file, name, credit = "") {
+  music = file;
+  musicCredit = credit;
+  $("musicName").textContent = file ? name : "не выбрана";
+  $("musicName").title = file ? name : "";
+  $("musicDel").hidden = $("volRow").hidden = !file;
+  $("musicCredit").hidden = !credit;
+  $("musicCredit").textContent = credit ? "Укажите в описании ролика: " + credit : "";
+}
 $("musicBtn").onclick = () => $("musicFile").click();
 $("musicFile").onchange = (e) => {
-  music = e.target.files[0] || null; e.target.value = "";
-  $("musicName").textContent = music ? music.name : "не выбрана";
-  $("musicDel").hidden = $("volRow").hidden = !music;
+  const f = e.target.files[0]; e.target.value = "";
+  if (f) setMusic(f, f.name);
 };
-$("musicDel").onclick = () => { music = null; $("musicName").textContent = "не выбрана"; $("musicDel").hidden = $("volRow").hidden = true; };
+$("musicDel").onclick = () => setMusic(null);
+const library = MusicLibrary.mount($("musicLib"), ({ file, title, attribution }) => {
+  setMusic(file, title, attribution);
+  $("musicLib").hidden = true;
+});
+$("libBtn").onclick = () => {
+  const lib = $("musicLib");
+  lib.hidden = !lib.hidden;
+  if (lib.hidden) library.stop(); else library.open();
+};
 
 function options() {
   return {
@@ -286,7 +326,8 @@ $("go").onclick = async () => {
     $("share").hidden = !(navigator.canShare && navigator.canShare({ files: [file] }));
     $("share").onclick = () => navigator.share({ files: [file] }).catch(() => {});
     $("resultInfo").textContent = `${(out.blob.size / 1048576).toFixed(1)} МБ · готово за ${((performance.now() - t0) / 1000).toFixed(1)} с`
-      + (out.audioDropped ? " · браузер не смог закодировать звук, видео без музыки" : "");
+      + (out.audioDropped ? " · браузер не смог закодировать звук, видео без музыки" : "")
+      + (music && musicCredit ? `\nПодпись для публикации: ${musicCredit}` : "");
     $("progress").hidden = true; $("result").hidden = false;
     $("video").play().catch(() => {});
   } catch (e) {
