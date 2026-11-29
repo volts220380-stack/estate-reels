@@ -105,12 +105,13 @@
     <section class="card">
       <h2><span class="n">2</span>Текст и музыка</h2>
       <label for="title">Заголовок в начале</label>
-      <input type="text" id="title" placeholder="ул. Лесная, 12" data-save>
+      <input type="text" id="title" placeholder="Название объекта" data-save>
       <label for="subtitle">Подзаголовок</label>
-      <input type="text" id="subtitle" placeholder="4 спальни · 210 м² · 45 000 000 ₽" data-save>
+      <input type="text" id="subtitle" placeholder="Короткое описание" data-save>
       <label for="outroTitle">Финальная карточка</label>
-      <input type="text" id="outroTitle" placeholder="Анна Смирнова" data-save>
-      <textarea id="outroSub" placeholder="+7 900 123-45-67&#10;Агентство «Дом»" style="margin-top:6px" data-save></textarea>
+      <input type="text" id="outroTitle" placeholder="Имя или название компании" value="Наплеков Антон Владимирович" data-save>
+      <textarea id="outroSub" placeholder="Телефон, почта" style="margin-top:6px" data-save>+7 (926) 118-68-20
+s-z-p@bk.ru</textarea>
       <label>Музыка</label>
       <div class="row">
         <span id="musicName" class="muted" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">не выбрана</span>
@@ -221,7 +222,7 @@ function renderGrid() {
     t.innerHTML = `<img alt=""><span class="num">${i + 1}</span>
       <div class="tools"><button data-a="l" title="Раньше">←</button><button data-a="r" title="Позже">→</button><button data-a="x" title="Удалить">×</button></div>
       <div class="meta"><select>${MOTIONS.map(([v, l]) => `<option value="${v}">${l}</option>`).join("")}</select>
-      <input type="text" maxlength="60" placeholder="Подпись (Кухня…)"></div>`;
+      <input type="text" maxlength="60" placeholder="Подпись к фото"></div>`;
     t.querySelector("img").src = p.url;
     const sel = t.querySelector("select"), inp = t.querySelector("input");
     sel.value = p.motion; inp.value = p.caption;
