@@ -76,6 +76,7 @@ class RenderSpec:
     outro_subtitle: str = ""
     music_path: str | None = None
     music_volume: float = 0.8
+    framing: str = "fit"  # "fit" = whole photo + blurred backdrop, "fill" = crop to fill
     extra: dict = field(default_factory=dict)
 
 
@@ -170,6 +171,57 @@ class _ShotPlate:
         k = s / z
         data = (k, 0, s * x - k * self.W / 2, 0, k, s * y - k * self.H / 2)
         return self.img.transform((self.W, self.H), Image.AFFINE, data, RESAMPLE)
+
+
+class _FitPlate:
+    """Whole photo visible (never cropped) over a blurred, darkened copy of itself."""
+
+    def __init__(self, img: Image.Image, motion: str, W: int, H: int):
+        self.W, self.H = W, H
+        fit = min(W / img.width, H / img.height)
+        self.fw, self.fh = img.width * fit, img.height * fit
+        self.img = img.resize((max(1, round(self.fw)), max(1, round(self.fh))), Image.LANCZOS)
+        cover = max(W / img.width, H / img.height) * 1.08
+        small = img.resize((max(2, round(img.width * cover / 8)), max(2, round(img.height * cover / 8))), Image.BILINEAR)
+        small = small.filter(ImageFilter.GaussianBlur(6))
+        bg = small.resize((round(small.width * 8), round(small.height * 8)), Image.BICUBIC)
+        bx, by = (bg.width - W) // 2, (bg.height - H) // 2
+        bg = bg.crop((bx, by, bx + W, by + H))
+        self.bg = Image.blend(bg, Image.new("RGB", (W, H)), 0.38)
+        rx = lambda sc: max(0.0, (W - self.fw * sc) / 2)
+        ry = lambda sc: min(max(0.0, (H - self.fh * sc) / 2), H * 0.05)
+        table = {
+            "push_in": ((0.9, 0, 0), (1, 0, 0)),
+            "pull_out": ((1, 0, 0), (0.9, 0, 0)),
+            "pan_left": ((0.92, -rx(0.92), 0), (0.94, rx(0.94), 0)),
+            "pan_right": ((0.92, rx(0.92), 0), (0.94, -rx(0.94), 0)),
+            "tilt_up": ((0.94, 0, -ry(0.94)), (0.96, 0, ry(0.96))),
+            "tilt_down": ((0.94, 0, ry(0.94)), (0.96, 0, -ry(0.96))),
+            "push_in_left": ((0.9, rx(0.9), 0), (1, 0, 0)),
+            "push_in_right": ((0.9, -rx(0.9), 0), (1, 0, 0)),
+        }
+        self.a, self.b = table.get(motion, ((1, 0, 0), (1, 0, 0)))
+
+    def frame(self, t: float) -> Image.Image:
+        e = _ease(t)
+        W, H = self.W, self.H
+        (s0, x0, y0), (s1, x1, y1) = self.a, self.b
+        sc = s0 + (s1 - s0) * e
+        bs = 1 + 0.04 * e
+        k = 1 / bs
+        out = self.bg.transform((W, H), Image.AFFINE, (k, 0, W / 2 - k * W / 2, 0, k, H / 2 - k * H / 2), RESAMPLE)
+        w, h = self.fw * sc, self.fh * sc
+        dx, dy = x0 + (x1 - x0) * e, y0 + (y1 - y0) * e
+        # place the photo with sub-pixel precision via an affine transform of a padded layer
+        ox, oy = (W - w) / 2 + dx, (H - h) / 2 + dy
+        kk = self.img.width / w
+        x0i, y0i = max(0, int(ox)), max(0, int(oy))
+        x1i, y1i = min(W, int(math.ceil(ox + w))), min(H, int(math.ceil(oy + h)))
+        bw, bh = x1i - x0i, y1i - y0i
+        if bw > 0 and bh > 0:
+            patch = self.img.transform((bw, bh), Image.AFFINE, (kk, 0, (x0i - ox) * kk, 0, kk, (y0i - oy) * kk), RESAMPLE)
+            out.paste(patch, (x0i, y0i))
+        return out
 
 
 def _shadowed_text_layer(W: int, H: int, draw_fn) -> Image.Image:
@@ -328,8 +380,13 @@ def render(spec: RenderSpec, progress: Callable[[float], None] | None = None) ->
         acc += L - T
 
     images = [load_photo(s.path) for s in spec.shots]
-    motions = _resolve_auto([s.motion for s in spec.shots], images, W, H)
-    plates = [_ShotPlate(img, m, W, H) for img, m in zip(images, motions)]
+    if spec.framing == "fill":
+        motions = _resolve_auto([s.motion for s in spec.shots], images, W, H)
+        plates = [_ShotPlate(img, m, W, H) for img, m in zip(images, motions)]
+    else:
+        cycle = ["push_in", "pan_right", "pull_out", "push_in_left", "pan_left", "push_in_right"]
+        motions = [s.motion if s.motion in MOTIONS and s.motion != "auto" else cycle[i % 6] for i, s in enumerate(spec.shots)]
+        plates = [_FitPlate(img, m, W, H) for img, m in zip(images, motions)]
     del images
 
     overlays: list[_Overlay] = []

@@ -133,6 +133,11 @@ s-z-p@bk.ru</textarea>
       <div class="row"><input type="range" id="duration" min="6" max="60" step="1" value="14" data-save><span class="pill" id="durationV"></span></div>
       <label>Скорость переходов</label>
       <div class="row"><input type="range" id="transition" min="0" max="1.2" step="0.1" value="0.6" data-save><span class="pill" id="transitionV"></span></div>
+      <label for="framing">Кадр</label>
+      <select id="framing" class="full" data-save>
+        <option value="fit">Фото целиком, размытый фон по краям</option>
+        <option value="fill">Заполнить экран (края фото обрезаются)</option>
+      </select>
       <label for="quality">Качество</label>
       <select id="quality" class="full" data-save>
         <option value="fullhd">Full HD 1080×1920</option>
@@ -288,7 +293,7 @@ $("libBtn").onclick = () => {
 function options() {
   return {
     shots: photos.map((p) => ({ bitmap: p.bitmap, motion: p.motion, caption: p.caption })),
-    duration: +$("duration").value, transition: +$("transition").value, quality: $("quality").value,
+    duration: +$("duration").value, transition: +$("transition").value, quality: $("quality").value, framing: $("framing").value,
     title: $("title").value.trim(), subtitle: $("subtitle").value.trim(),
     outroTitle: $("outroTitle").value.trim(), outroSubtitle: $("outroSub").value.trim(),
     music, musicVolume: +$("volume").value,

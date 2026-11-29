@@ -262,6 +262,7 @@ def submit(sid: str, shots: list[dict], options: dict) -> dict:
         outro_subtitle=str(options.get("outro_subtitle") or "")[:200],
         music_path=music,
         music_volume=float(options.get("music_volume", 0.8)),
+        framing="fill" if options.get("framing") == "fill" else "fit",
     )
     job = {"job_id": jid, "status": "queued", "progress": 0.0, "created": time.time(), "duration": spec.duration}
     with _lock:

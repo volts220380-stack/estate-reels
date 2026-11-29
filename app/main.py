@@ -118,6 +118,7 @@ async def render_video(
     use_music: Annotated[bool, Field(description="Use music uploaded to the session, if any.")] = True,
     transition_seconds: Annotated[float, Field(ge=0, le=1.5, description="Crossfade length.")] = 0.6,
     quality: Annotated[str, Field(description="'fullhd' (1080x1920) or 'hd' (720x1280, faster).")] = "fullhd",
+    framing: Annotated[str, Field(description="'fit' = whole photo visible over a blurred backdrop (default, nothing cropped); 'fill' = photo fills the screen, edges cropped.")] = "fit",
 ) -> dict:
     """Render the vertical 9:16 video. Waits up to ~50 s for the result; if status is still
     'queued' or 'rendering', call get_video_status(job_id) a bit later."""
@@ -129,7 +130,7 @@ async def render_video(
             [s.model_dump() if isinstance(s, BaseModel) else dict(s) for s in shots],
             dict(
                 duration=duration_seconds, title=title, subtitle=subtitle, outro_title=outro_title,
-                outro_subtitle=outro_subtitle, use_music=use_music, transition=transition_seconds, quality=quality,
+                outro_subtitle=outro_subtitle, use_music=use_music, transition=transition_seconds, quality=quality, framing=framing,
             ),
         )
     except (KeyError, ValueError) as e:
@@ -253,6 +254,7 @@ class RenderIn(BaseModel):
     use_music: bool = True
     transition: float = Field(0.6, ge=0, le=1.5)
     quality: str = "fullhd"
+    framing: str = "fit"
 
 
 @app.post("/api/sessions/{sid}/render")

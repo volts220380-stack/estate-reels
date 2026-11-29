@@ -37,7 +37,79 @@ const Reel = (() => {
     return out;
   }
 
-  async function makePlate(bitmap, motion, W, H) {
+  function makeCanvas(w, h) {
+    if (typeof OffscreenCanvas !== "undefined") return new OffscreenCanvas(w, h);
+    const c = document.createElement("canvas");
+    c.width = w; c.height = h;
+    return c;
+  }
+
+  // Soft blurred, darkened copy of the photo that fills the whole frame.
+  // Built by downscaling then upscaling in steps: works in every browser (no ctx.filter).
+  function blurredBackdrop(bitmap, W, H) {
+    const cover = Math.max(W / bitmap.width, H / bitmap.height) * 1.08;
+    const steps = [24, 6, 1];
+    let src = null;
+    for (const div of steps) {
+      const w = Math.max(2, Math.round(W / div)), h = Math.max(2, Math.round(H / div));
+      const c = makeCanvas(w, h);
+      const x = c.getContext("2d");
+      x.imageSmoothingEnabled = true;
+      x.imageSmoothingQuality = "high";
+      if (!src) {
+        const k = cover / div;
+        x.drawImage(bitmap, (w - bitmap.width * k) / 2, (h - bitmap.height * k) / 2, bitmap.width * k, bitmap.height * k);
+      } else {
+        x.drawImage(src, 0, 0, w, h);
+      }
+      src = c;
+    }
+    const x = src.getContext("2d");
+    x.fillStyle = "rgba(0,0,0,.38)";
+    x.fillRect(0, 0, W, H);
+    return src;
+  }
+
+  // "fit": the whole photo is always visible over a blurred backdrop (nothing cropped).
+  async function makeFitPlate(bitmap, motion, W, H) {
+    const fit = Math.min(W / bitmap.width, H / bitmap.height);
+    const fw = bitmap.width * fit, fh = bitmap.height * fit;
+    const img = await createImageBitmap(bitmap, {
+      resizeWidth: Math.max(1, Math.round(fw)), resizeHeight: Math.max(1, Math.round(fh)), resizeQuality: "high",
+    });
+    const bg = blurredBackdrop(bitmap, W, H);
+    const roomX = (sc) => Math.max(0, (W - fw * sc) / 2);
+    const roomY = (sc) => Math.min(Math.max(0, (H - fh * sc) / 2), H * 0.05);
+    let a, b; // [scale, dx, dy]
+    switch (motion) {
+      case "push_in": a = [0.9, 0, 0]; b = [1, 0, 0]; break;
+      case "pull_out": a = [1, 0, 0]; b = [0.9, 0, 0]; break;
+      case "pan_left": a = [0.92, -roomX(0.92), 0]; b = [0.94, roomX(0.94), 0]; break;
+      case "pan_right": a = [0.92, roomX(0.92), 0]; b = [0.94, -roomX(0.94), 0]; break;
+      case "tilt_up": a = [0.94, 0, -roomY(0.94)]; b = [0.96, 0, roomY(0.96)]; break;
+      case "tilt_down": a = [0.94, 0, roomY(0.94)]; b = [0.96, 0, -roomY(0.96)]; break;
+      case "push_in_left": a = [0.9, roomX(0.9), 0]; b = [1, 0, 0]; break;
+      case "push_in_right": a = [0.9, -roomX(0.9), 0]; b = [1, 0, 0]; break;
+      default: a = b = [1, 0, 0];
+    }
+    return {
+      img,
+      draw(ctx, t) {
+        const e = ease(t);
+        const sc = a[0] + (b[0] - a[0]) * e;
+        const bs = 1 + 0.04 * e; // backdrop breathes slightly
+        ctx.drawImage(bg, (W - W * bs) / 2, (H - H * bs) / 2, W * bs, H * bs);
+        const w = fw * sc, h = fh * sc;
+        const dx = a[1] + (b[1] - a[1]) * e, dy = a[2] + (b[2] - a[2]) * e;
+        ctx.drawImage(img, (W - w) / 2 + dx, (H - h) / 2 + dy, w, h);
+      },
+      close() { img.close(); },
+    };
+  }
+
+  // "fill": the photo covers the whole frame (edges are cropped).
+  async function makePlate(bitmap, motion, W, H, framing = "fit") {
+    if (framing !== "fill") return makeFitPlate(bitmap, motion, W, H);
     const cover = Math.max(W / bitmap.width, H / bitmap.height);
     const bw = bitmap.width * cover, bh = bitmap.height * cover;
     const img = await createImageBitmap(bitmap, {
@@ -76,18 +148,17 @@ const Reel = (() => {
     }
     return {
       img,
-      draw(ctx, t, alpha = 1) {
+      draw(ctx, t) {
         const e = ease(t);
         const z = a[0] * Math.pow(b[0] / a[0], e);
         const x = a[1] + (b[1] - a[1]) * e;
         const y = a[2] + (b[2] - a[2]) * e;
         const k = z / SUPER;
-        ctx.globalAlpha = alpha;
         ctx.setTransform(k, 0, 0, k, W / 2 - x * z, H / 2 - y * z);
         ctx.drawImage(img, 0, 0);
         ctx.setTransform(1, 0, 0, 1, 0, 0);
-        ctx.globalAlpha = 1;
       },
+      close() { img.close(); },
     };
   }
 
@@ -190,9 +261,13 @@ const Reel = (() => {
     let acc = 0;
     for (const L of lengths) { starts.push(acc); acc += L - T; }
 
-    const motions = resolveAuto(shots, W, H);
+    const framing = opts.framing === "fill" ? "fill" : "fit";
+    const motions = framing === "fill" ? resolveAuto(shots, W, H) : shots.map((s, i) => (s.motion && s.motion !== "auto" ? s.motion : ["push_in", "pan_right", "pull_out", "push_in_left", "pan_left", "push_in_right"][i % 6]));
     const plates = [];
-    for (let i = 0; i < n; i++) plates.push(await makePlate(shots[i].bitmap, motions[i], W, H));
+    for (let i = 0; i < n; i++) plates.push(await makePlate(shots[i].bitmap, motions[i], W, H, framing));
+    const scratch = makeCanvas(W, H);
+    const sctx = scratch.getContext("2d", { alpha: false });
+    sctx.imageSmoothingQuality = "high";
 
     const overlays = [];
     shots.forEach((s, i) => {
@@ -223,7 +298,13 @@ const Reel = (() => {
       plates[i].draw(ctx, (t - starts[i]) / lengths[i]);
       if (active.length > 1) {
         const j = active[1];
-        plates[j].draw(ctx, (t - starts[j]) / lengths[j], T > 0 ? ease((t - starts[j]) / T) : 1);
+        // draw the incoming shot off-screen, then blend it as one layer
+        sctx.fillStyle = "#000";
+        sctx.fillRect(0, 0, W, H);
+        plates[j].draw(sctx, (t - starts[j]) / lengths[j]);
+        ctx.globalAlpha = T > 0 ? ease((t - starts[j]) / T) : 1;
+        ctx.drawImage(scratch, 0, 0);
+        ctx.globalAlpha = 1;
       }
       for (const o of overlays) {
         const al = fade(t, o.a, o.b, o.fin, o.fout);
@@ -237,7 +318,7 @@ const Reel = (() => {
         ctx.fillRect(0, 0, W, H);
       }
     }
-    return { W, H, total, drawFrame, close: () => plates.forEach((p) => p.img.close()) };
+    return { W, H, total, drawFrame, close: () => plates.forEach((p) => p.close()) };
   }
 
   // --------------------------------------------------------------- audio
